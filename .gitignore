@@ -1,0 +1,47 @@
+
+# Node.js dependencies
+node_modules/
+
+# React and frontend build outputs
+dist/
+build/
+coverage/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Python virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Python generated files
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Machine Learning generated artifacts
+*.joblib
+*.pkl
+*.pickle
+
+# Logs
+*.log
+logs/
+
+# Operating system files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE settings
+.idea/
+
+# Temporary files
+*.tmp
+*.temp
