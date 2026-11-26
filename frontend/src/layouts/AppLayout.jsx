@@ -1,12 +1,20 @@
 import { useEffect, useState } from 'react';
+import { Outlet, useLocation } from 'react-router';
+import { getRouteMeta } from '../utils/navigationConfig.js';
 import Sidebar from './Sidebar.jsx';
 import Topbar from './Topbar.jsx';
 import './AppLayout.css';
 
 const SIDEBAR_ID = 'smarttask-primary-sidebar';
 
-function AppLayout({ pageTitle, breadcrumb, children }) {
+function AppLayout() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const location = useLocation();
+  const routeMeta = getRouteMeta(location.pathname);
+
+  useEffect(() => {
+    document.title = `${routeMeta.title} — SmartTask`;
+  }, [routeMeta.title]);
 
   useEffect(() => {
     if (!isMobileMenuOpen) return undefined;
@@ -49,14 +57,16 @@ function AppLayout({ pageTitle, breadcrumb, children }) {
 
       <div className="st-layout__main-column">
         <Topbar
-          title={pageTitle}
-          breadcrumb={breadcrumb}
+          title={routeMeta.title}
+          breadcrumb={routeMeta.breadcrumb}
+          badgeText={routeMeta.badgeText}
+          badgeVariant={routeMeta.isNotFound ? 'red' : 'blue'}
           isMenuOpen={isMobileMenuOpen}
           sidebarId={SIDEBAR_ID}
           onOpenMenu={() => setIsMobileMenuOpen(true)}
         />
         <main id="main-content" className="st-layout__content" tabIndex={-1}>
-          {children}
+          <Outlet />
         </main>
       </div>
     </div>

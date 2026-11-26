@@ -5,6 +5,8 @@ import './Topbar.css';
 function Topbar({
   title,
   breadcrumb,
+  badgeText = 'Sample Data Preview',
+  badgeVariant = 'blue',
   isMenuOpen,
   sidebarId,
   onOpenMenu,
@@ -32,9 +34,15 @@ function Topbar({
       </div>
 
       <div className="st-topbar__right">
-        <Badge variant="blue" dot className="st-topbar__preview-badge">
-          Sample Data Preview
-        </Badge>
+        {badgeText ? (
+          <Badge
+            variant={badgeVariant}
+            dot
+            className="st-topbar__preview-badge"
+          >
+            {badgeText}
+          </Badge>
+        ) : null}
 
         <div
           className="st-topbar__profile"

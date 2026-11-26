@@ -1,0 +1,114 @@
+.st-placeholder {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.st-placeholder__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.st-placeholder__title {
+  font-size: var(--text-xl);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text-primary);
+  line-height: var(--leading-tight);
+}
+
+.st-placeholder__subtitle {
+  margin-top: var(--space-1);
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+  max-width: 68ch;
+}
+
+.st-placeholder__notice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  background-color: var(--color-status-blue-bg);
+  border: 1px solid var(--color-status-blue-border);
+  border-radius: var(--radius-lg);
+  color: var(--color-status-blue-text);
+  font-size: var(--text-xs);
+  line-height: var(--leading-normal);
+}
+
+.st-placeholder__notice-icon {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.st-placeholder__card-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.st-placeholder__scope-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.st-placeholder__scope-item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+
+.st-placeholder__scope-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-primary);
+  margin-top: 7px;
+  flex-shrink: 0;
+}
+
+.st-placeholder__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+.st-placeholder__route-path {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+  background-color: var(--color-bg-subtle);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-sm);
+  padding: 4px 8px;
+}
+
+.st-placeholder__back-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-md);
+  background-color: var(--color-primary);
+  color: var(--color-text-inverse);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  text-decoration: none;
+  transition: background-color 140ms ease;
+}
+
+.st-placeholder__back-link:hover {
+  background-color: var(--color-primary-hover);
+  text-decoration: none;
+}

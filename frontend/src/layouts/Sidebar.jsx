@@ -1,45 +1,7 @@
+import { NavLink } from 'react-router';
 import Icon from '../components/Icon.jsx';
+import { NAVIGATION_GROUPS } from '../utils/navigationConfig.js';
 import './Sidebar.css';
-
-const NAV_GROUPS = [
-  {
-    label: 'Workspace',
-    items: [
-      { id: 'dashboard', label: 'Dashboard', icon: 'dashboard', active: true },
-      { id: 'tasks', label: 'My Tasks', icon: 'tasks', comingSoon: true },
-      { id: 'projects', label: 'Projects', icon: 'projects', comingSoon: true },
-    ],
-  },
-  {
-    label: 'Intelligence & Team',
-    items: [
-      {
-        id: 'workload',
-        label: 'Team Workload',
-        icon: 'workload',
-        comingSoon: true,
-      },
-      {
-        id: 'risks',
-        label: 'Deadline Risks',
-        icon: 'risk',
-        comingSoon: true,
-      },
-      {
-        id: 'messages',
-        label: 'Team Chat',
-        icon: 'messages',
-        comingSoon: true,
-      },
-      {
-        id: 'calendar',
-        label: 'Calendar Sync',
-        icon: 'calendar',
-        comingSoon: true,
-      },
-    ],
-  },
-];
 
 function Sidebar({ id = 'primary-sidebar', onClose }) {
   return (
@@ -67,49 +29,32 @@ function Sidebar({ id = 'primary-sidebar', onClose }) {
       </div>
 
       <nav className="st-sidebar__nav">
-        {NAV_GROUPS.map((group) => (
+        {NAVIGATION_GROUPS.map((group) => (
           <div key={group.label}>
             <div className="st-sidebar__group-label">{group.label}</div>
             <ul className="st-sidebar__list">
-              {group.items.map((item) => {
-                if (item.active) {
-                  return (
-                    <li key={item.id}>
-                      <button
-                        type="button"
-                        className="st-sidebar__item st-sidebar__item--active"
-                        aria-current="page"
-                        onClick={onClose}
-                      >
-                        <span className="st-sidebar__item-main">
-                          <Icon name={item.icon} size={17} />
-                          <span>{item.label}</span>
-                        </span>
-                      </button>
-                    </li>
-                  );
-                }
-
-                return (
-                  <li key={item.id}>
-                    <button
-                      type="button"
-                      className="st-sidebar__item st-sidebar__item--disabled"
-                      disabled
-                      aria-disabled="true"
-                      title={`${item.label} is planned for a later module`}
-                    >
-                      <span className="st-sidebar__item-main">
-                        <Icon name={item.icon} size={17} />
-                        <span>{item.label}</span>
-                      </span>
-                      {item.comingSoon ? (
-                        <span className="st-sidebar__soon">Soon</span>
-                      ) : null}
-                    </button>
-                  </li>
-                );
-              })}
+              {group.items.map((item) => (
+                <li key={item.id}>
+                  <NavLink
+                    to={item.path}
+                    end={item.path === '/dashboard'}
+                    onClick={onClose}
+                    className={({ isActive }) =>
+                      [
+                        'st-sidebar__item',
+                        isActive ? 'st-sidebar__item--active' : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' ')
+                    }
+                  >
+                    <span className="st-sidebar__item-main">
+                      <Icon name={item.icon} size={17} />
+                      <span>{item.title}</span>
+                    </span>
+                  </NavLink>
+                </li>
+              ))}
             </ul>
           </div>
         ))}
