@@ -1,10 +1,16 @@
 /*
- * SmartTask My Tasks v1.0 — UI Permission & Visibility Helpers
+ * SmartTask My Tasks — UI Permission, Status & Visibility Helpers
  *
  * NOTE: These helpers govern local UI presentation for the illustrative
  * Preview Role Switcher only. Real authentication and authorization must
  * be enforced on the Express backend and Socket.IO server.
  */
+
+export const TASK_STATUSES = {
+  PENDING: 'pending',
+  IN_PROGRESS: 'in_progress',
+  COMPLETED: 'completed',
+};
 
 export const REQUEST_TYPES = {
   TASK_CREATION: 'task_creation',
@@ -37,7 +43,7 @@ export const PREVIEW_ROLES = [
     managedProjectIds: [],
     delegatedCategories: [],
     permissionSummary:
-      'Full Solo control. Can update progress/status on assigned team tasks and submit creation, change, or deletion requests.',
+      'Full Solo control. Can update progress/status and reopen assigned team tasks (with reason), and submit creation, change, or deletion requests.',
   },
   {
     id: 'team_leader',
@@ -50,7 +56,7 @@ export const PREVIEW_ROLES = [
     managedProjectIds: [],
     delegatedCategories: [],
     permissionSummary:
-      'Full Solo control, direct management of team tasks, and approval/override authority for Product Delivery Team requests (excluding own requests).',
+      'Full Solo control, direct management/editing/reopening of team tasks, and approval/override authority for Product Delivery Team requests (excluding own requests).',
   },
   {
     id: 'project_member',
@@ -63,7 +69,7 @@ export const PREVIEW_ROLES = [
     managedProjectIds: [],
     delegatedCategories: [],
     permissionSummary:
-      'Full Solo control. Scoped strictly to authorized project (Data Layer) with Team Member task permissions.',
+      'Full Solo control. Scoped strictly to authorized project (Data Layer) with Team Member task permissions (progress/status & reopen on assigned tasks).',
   },
   {
     id: 'project_leader',
@@ -76,7 +82,7 @@ export const PREVIEW_ROLES = [
     managedProjectIds: ['proj-data', 'proj-collab'],
     delegatedCategories: [],
     permissionSummary:
-      'Full Solo control. Primary approver for task creation requests in assigned projects (Data Layer, Team Collaboration). Cannot directly create official project tasks or approve change/deletion requests in v1.0.',
+      'Full Solo control. Primary approver for task creation requests in assigned projects (Data Layer, Team Collaboration). Cannot directly edit official project definitions or approve change/deletion requests in v1.0.',
   },
   {
     id: 'co_leader',
@@ -92,7 +98,7 @@ export const PREVIEW_ROLES = [
       REQUEST_TYPES.TASK_DELETION,
     ],
     permissionSummary:
-      'Full Solo control. Delegated approval authority in Product Delivery Team for Deadline/Priority Change and Task Deletion requests only (no self-approval).',
+      'Full Solo control. Delegated approval authority in Product Delivery Team for Deadline/Priority Change and Task Deletion requests only (no self-approval). Updates progress/reopens only tasks assigned to them.',
   },
 ];
 
@@ -100,6 +106,29 @@ export function getPreviewRoleById(roleId) {
   return (
     PREVIEW_ROLES.find((role) => role.id === roleId) || PREVIEW_ROLES[0]
   );
+}
+
+export function getLocalTodayDateString(date = new Date()) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+export function isTaskOverdue(task, referenceDate = getLocalTodayDateString()) {
+  if (!task || !task.dueDate) {
+    return false;
+  }
+  if (task.status === TASK_STATUSES.COMPLETED) {
+    return false;
+  }
+  return task.dueDate < referenceDate;
+}
+
+export function deriveStatusFromProgress(progress) {
+  if (progress <= 0) return TASK_STATUSES.PENDING;
+  if (progress >= 100) return TASK_STATUSES.COMPLETED;
+  return TASK_STATUSES.IN_PROGRESS;
 }
 
 export function getVisibleSoloTasks(soloTasks, user) {
@@ -129,17 +158,7 @@ export function canViewTeamTask(task, user) {
     );
   }
 
-  if (user.id === 'team_member') {
-    if (task.teamId !== user.teamId) return false;
-    if (task.assigneeId === user.userId) return true;
-    if (task.scopeType === 'team') return true;
-    return (
-      Boolean(task.projectId) &&
-      user.authorizedProjectIds.includes(task.projectId)
-    );
-  }
-
-  if (user.id === 'co_leader') {
+  if (user.id === 'team_member' || user.id === 'co_leader') {
     if (task.teamId !== user.teamId) return false;
     if (task.assigneeId === user.userId) return true;
     if (task.scopeType === 'team') return true;
@@ -154,6 +173,37 @@ export function canViewTeamTask(task, user) {
 
 export function getVisibleTeamTasks(teamTasks, user) {
   return teamTasks.filter((task) => canViewTeamTask(task, user));
+}
+
+export function canEditTask(task, user, mode) {
+  if (!task || !user) return false;
+
+  if (mode === 'solo') {
+    return task.ownerId === user.userId;
+  }
+
+  return user.id === 'team_leader' && task.teamId === user.teamId;
+}
+
+export function canUpdateTaskProgress(task, user, mode) {
+  if (!task || !user) return false;
+
+  if (mode === 'solo') {
+    return task.ownerId === user.userId;
+  }
+
+  if (user.id === 'team_leader') {
+    return task.teamId === user.teamId;
+  }
+
+  return canViewTeamTask(task, user) && task.assigneeId === user.userId;
+}
+
+export function canReopenTask(task, user, mode) {
+  if (!task || task.status !== TASK_STATUSES.COMPLETED) {
+    return false;
+  }
+  return canUpdateTaskProgress(task, user, mode);
 }
 
 export function canApproveRequest(request, user) {
@@ -409,17 +459,19 @@ export function getEligibleAssigneesForScope(scope, assigneePool = []) {
 }
 
 export function getSoloTaskActionLabel() {
-  return 'Edit / Delete (Phase 2)';
+  return 'Open Details';
 }
 
 export function getTeamTaskActionLabel(task, user) {
   if (user.id === 'team_leader') {
-    return 'Manage Task (Phase 2)';
+    return 'Manage Task';
   }
 
   if (task.assigneeId === user.userId) {
-    return 'Progress / Request (Phase 2)';
+    return task.status === TASK_STATUSES.COMPLETED
+      ? 'View / Reopen'
+      : 'Update Progress';
   }
 
-  return 'View Details (Phase 2)';
+  return 'View Details';
 }

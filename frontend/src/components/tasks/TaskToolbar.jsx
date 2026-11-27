@@ -9,6 +9,8 @@ function TaskToolbar({
   onStatusChange,
   priorityFilter,
   onPriorityChange,
+  deadlineFilter,
+  onDeadlineChange,
   scopeFilter,
   onScopeChange,
   scopeOptions = [],
@@ -63,7 +65,6 @@ function TaskToolbar({
           <option value="pending">Pending</option>
           <option value="in_progress">In Progress</option>
           <option value="completed">Completed</option>
-          <option value="overdue">Overdue</option>
         </select>
       </div>
 
@@ -84,6 +85,26 @@ function TaskToolbar({
           <option value="high">High</option>
           <option value="medium">Medium</option>
           <option value="low">Low</option>
+        </select>
+      </div>
+
+      <div className="st-task-toolbar__field">
+        <label
+          htmlFor="task-deadline-filter"
+          className="st-task-toolbar__label"
+        >
+          Deadline
+        </label>
+        <select
+          id="task-deadline-filter"
+          className="st-task-toolbar__select"
+          value={deadlineFilter}
+          onChange={(event) => onDeadlineChange(event.target.value)}
+        >
+          <option value="all">All deadlines</option>
+          <option value="overdue">Overdue</option>
+          <option value="has_deadline">Has Deadline</option>
+          <option value="no_deadline">No Deadline</option>
         </select>
       </div>
 

@@ -1,17 +1,19 @@
 import {
+  getLocalTodayDateString,
   getSoloTaskActionLabel,
   getTeamTaskActionLabel,
+  isTaskOverdue,
   REQUEST_TYPES,
+  TASK_STATUSES,
 } from '../../utils/taskPermissions.js';
 import Badge from '../Badge.jsx';
 import Button from '../Button.jsx';
 import './TaskList.css';
 
 const STATUS_META = {
-  pending: { label: 'Pending', variant: 'amber' },
-  in_progress: { label: 'In Progress', variant: 'blue' },
-  completed: { label: 'Completed', variant: 'green' },
-  overdue: { label: 'Overdue', variant: 'red' },
+  [TASK_STATUSES.PENDING]: { label: 'Pending', variant: 'amber' },
+  [TASK_STATUSES.IN_PROGRESS]: { label: 'In Progress', variant: 'blue' },
+  [TASK_STATUSES.COMPLETED]: { label: 'Completed', variant: 'green' },
 };
 
 const PRIORITY_META = {
@@ -52,7 +54,9 @@ function TaskProgressCell({ progress, status }) {
       <div className="st-task-progress__bar" aria-hidden="true">
         <div
           className={`st-task-progress__fill ${
-            status === 'completed' ? 'st-task-progress__fill--completed' : ''
+            status === TASK_STATUSES.COMPLETED
+              ? 'st-task-progress__fill--completed'
+              : ''
           }`}
           style={{ width: `${progress}%` }}
         />
@@ -62,8 +66,9 @@ function TaskProgressCell({ progress, status }) {
   );
 }
 
-function TaskList({ mode, tasks, currentRole }) {
+function TaskList({ mode, tasks, currentRole, onSelectTask }) {
   const isTeamMode = mode === 'team';
+  const todayDate = getLocalTodayDateString();
 
   return (
     <div className="st-task-list">
@@ -85,9 +90,11 @@ function TaskList({ mode, tasks, currentRole }) {
           </thead>
           <tbody>
             {tasks.map((task) => {
-              const statusInfo = STATUS_META[task.status] || STATUS_META.pending;
+              const statusInfo =
+                STATUS_META[task.status] || STATUS_META[TASK_STATUSES.PENDING];
               const priorityInfo =
                 PRIORITY_META[task.priority] || PRIORITY_META.medium;
+              const overdue = isTaskOverdue(task, todayDate);
               const actionLabel = isTeamMode
                 ? getTeamTaskActionLabel(task, currentRole)
                 : getSoloTaskActionLabel();
@@ -123,16 +130,21 @@ function TaskList({ mode, tasks, currentRole }) {
                     </Badge>
                   </td>
 
-                  <td
-                    className={`st-task-row__due ${
-                      task.dueDate && task.status === 'overdue'
-                        ? 'st-task-row__due--overdue'
-                        : !task.dueDate
-                          ? 'st-task-row__muted'
-                          : ''
-                    }`}
-                  >
-                    {formatDueDate(task.dueDate)}
+                  <td>
+                    <div className="st-task-row__due-stack">
+                      <span
+                        className={`st-task-row__due ${
+                          overdue
+                            ? 'st-task-row__due--overdue'
+                            : !task.dueDate
+                              ? 'st-task-row__muted'
+                              : ''
+                        }`}
+                      >
+                        {formatDueDate(task.dueDate)}
+                      </span>
+                      {overdue ? <Badge variant="red">Overdue</Badge> : null}
+                    </div>
                   </td>
 
                   <td>
@@ -166,8 +178,7 @@ function TaskList({ mode, tasks, currentRole }) {
                     <Button
                       variant="secondary"
                       size="sm"
-                      disabled
-                      title="Interactive task detail and actions are scheduled for Phase 2"
+                      onClick={() => onSelectTask(task)}
                     >
                       {actionLabel}
                     </Button>
@@ -182,9 +193,11 @@ function TaskList({ mode, tasks, currentRole }) {
       {/* Mobile & Tablet Stacked List */}
       <ul className="st-task-list__mobile">
         {tasks.map((task) => {
-          const statusInfo = STATUS_META[task.status] || STATUS_META.pending;
+          const statusInfo =
+            STATUS_META[task.status] || STATUS_META[TASK_STATUSES.PENDING];
           const priorityInfo =
             PRIORITY_META[task.priority] || PRIORITY_META.medium;
+          const overdue = isTaskOverdue(task, todayDate);
           const actionLabel = isTeamMode
             ? getTeamTaskActionLabel(task, currentRole)
             : getSoloTaskActionLabel();
@@ -215,7 +228,7 @@ function TaskList({ mode, tasks, currentRole }) {
                 </Badge>
                 <span
                   className={`st-task-row__due ${
-                    task.dueDate && task.status === 'overdue'
+                    overdue
                       ? 'st-task-row__due--overdue'
                       : !task.dueDate
                         ? 'st-task-row__muted'
@@ -226,6 +239,7 @@ function TaskList({ mode, tasks, currentRole }) {
                     ? `Due ${formatDueDate(task.dueDate)}`
                     : 'No Deadline'}
                 </span>
+                {overdue ? <Badge variant="red">Overdue</Badge> : null}
               </div>
 
               {isTeamMode && task.pendingRequestTypes?.length ? (
@@ -250,8 +264,7 @@ function TaskList({ mode, tasks, currentRole }) {
                 <Button
                   variant="secondary"
                   size="sm"
-                  disabled
-                  title="Interactive task detail and actions are scheduled for Phase 2"
+                  onClick={() => onSelectTask(task)}
                 >
                   {actionLabel}
                 </Button>

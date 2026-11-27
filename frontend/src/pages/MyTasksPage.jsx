@@ -6,6 +6,7 @@ import Icon from '../components/Icon.jsx';
 import SectionCard from '../components/SectionCard.jsx';
 import StatCard from '../components/StatCard.jsx';
 import RequestsQueue from '../components/tasks/RequestsQueue.jsx';
+import TaskDetailDrawer from '../components/tasks/TaskDetailDrawer.jsx';
 import TaskFormModal from '../components/tasks/TaskFormModal.jsx';
 import TaskList from '../components/tasks/TaskList.jsx';
 import TaskToolbar from '../components/tasks/TaskToolbar.jsx';
@@ -15,13 +16,20 @@ import {
   ILLUSTRATIVE_TEAM_TASKS,
 } from '../utils/illustrativeTasksData.js';
 import {
+  canEditTask,
+  canReopenTask,
+  canUpdateTaskProgress,
+  deriveStatusFromProgress,
+  getLocalTodayDateString,
   getPreviewRoleById,
   getPrimaryActionMeta,
   getVisibleRequests,
   getVisibleSoloTasks,
   getVisibleTeamTasks,
+  isTaskOverdue,
   PREVIEW_ROLES,
   REQUEST_TYPES,
+  TASK_STATUSES,
 } from '../utils/taskPermissions.js';
 import './MyTasksPage.css';
 
@@ -32,13 +40,19 @@ const PRIORITY_WEIGHT = {
 };
 
 function cloneInitialSoloTasks() {
-  return ILLUSTRATIVE_SOLO_TASKS.map((task) => ({ ...task }));
+  return ILLUSTRATIVE_SOLO_TASKS.map((task) => ({
+    ...task,
+    completionHistory: (task.completionHistory || []).map((c) => ({ ...c })),
+    reopenHistory: (task.reopenHistory || []).map((r) => ({ ...r })),
+  }));
 }
 
 function cloneInitialTeamTasks() {
   return ILLUSTRATIVE_TEAM_TASKS.map((task) => ({
     ...task,
     pendingRequestTypes: [...(task.pendingRequestTypes || [])],
+    completionHistory: (task.completionHistory || []).map((c) => ({ ...c })),
+    reopenHistory: (task.reopenHistory || []).map((r) => ({ ...r })),
   }));
 }
 
@@ -55,7 +69,7 @@ function compareDueDates(aDate, bDate, direction = 'asc') {
     : aDate.localeCompare(bDate);
 }
 
-function filterAndSortTasks(tasks, filters) {
+function filterAndSortTasks(tasks, filters, todayDate) {
   const query = filters.searchQuery.trim().toLowerCase();
 
   const filtered = tasks.filter((task) => {
@@ -77,6 +91,18 @@ function filterAndSortTasks(tasks, filters) {
       task.priority !== filters.priorityFilter
     ) {
       return false;
+    }
+
+    if (filters.deadlineFilter !== 'all') {
+      if (filters.deadlineFilter === 'overdue' && !isTaskOverdue(task, todayDate)) {
+        return false;
+      }
+      if (filters.deadlineFilter === 'has_deadline' && !task.dueDate) {
+        return false;
+      }
+      if (filters.deadlineFilter === 'no_deadline' && Boolean(task.dueDate)) {
+        return false;
+      }
     }
 
     if (filters.scopeFilter !== 'all') {
@@ -120,13 +146,17 @@ function MyTasksPage() {
   const [hasLocalEdits, setHasLocalEdits] = useState(false);
 
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [selectedTaskRef, setSelectedTaskRef] = useState(null);
   const [actionFeedback, setActionFeedback] = useState(null);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [priorityFilter, setPriorityFilter] = useState('all');
+  const [deadlineFilter, setDeadlineFilter] = useState('all');
   const [scopeFilter, setScopeFilter] = useState('all');
   const [sortBy, setSortBy] = useState('due_asc');
+
+  const todayDate = getLocalTodayDateString();
 
   const currentRole = useMemo(
     () => getPreviewRoleById(selectedRoleId),
@@ -142,6 +172,13 @@ function MyTasksPage() {
     () => getVisibleTeamTasks(teamTasks, currentRole),
     [teamTasks, currentRole],
   );
+
+  const selectedTask = useMemo(() => {
+    if (!selectedTaskRef) return null;
+    const pool =
+      selectedTaskRef.mode === 'solo' ? visibleSoloTasks : visibleTeamTasks;
+    return pool.find((task) => task.id === selectedTaskRef.id) || null;
+  }, [selectedTaskRef, visibleSoloTasks, visibleTeamTasks]);
 
   const { awaitingDecision, submittedByMe } = useMemo(
     () => getVisibleRequests(requests, currentRole),
@@ -162,10 +199,10 @@ function MyTasksPage() {
 
   const summaryCounts = useMemo(() => {
     const inProgress = allVisibleTasks.filter(
-      (task) => task.status === 'in_progress',
+      (task) => task.status === TASK_STATUSES.IN_PROGRESS,
     ).length;
-    const overdue = allVisibleTasks.filter(
-      (task) => task.status === 'overdue',
+    const overdue = allVisibleTasks.filter((task) =>
+      isTaskOverdue(task, todayDate),
     ).length;
 
     return {
@@ -174,7 +211,7 @@ function MyTasksPage() {
       pendingRequests: pendingRequestCount,
       overdue,
     };
-  }, [allVisibleTasks, pendingRequestCount]);
+  }, [allVisibleTasks, pendingRequestCount, todayDate]);
 
   const teamScopeOptions = useMemo(() => {
     const options = [];
@@ -208,21 +245,28 @@ function MyTasksPage() {
 
   const filteredTasks = useMemo(
     () =>
-      filterAndSortTasks(currentBaseTasks, {
-        searchQuery,
-        statusFilter,
-        priorityFilter,
-        scopeFilter: activeTab === 'team' ? scopeFilter : 'all',
-        sortBy,
-      }),
+      filterAndSortTasks(
+        currentBaseTasks,
+        {
+          searchQuery,
+          statusFilter,
+          priorityFilter,
+          deadlineFilter,
+          scopeFilter: activeTab === 'team' ? scopeFilter : 'all',
+          sortBy,
+        },
+        todayDate,
+      ),
     [
       currentBaseTasks,
       searchQuery,
       statusFilter,
       priorityFilter,
+      deadlineFilter,
       activeTab,
       scopeFilter,
       sortBy,
+      todayDate,
     ],
   );
 
@@ -230,6 +274,7 @@ function MyTasksPage() {
     searchQuery.trim() !== '' ||
     statusFilter !== 'all' ||
     priorityFilter !== 'all' ||
+    deadlineFilter !== 'all' ||
     (activeTab === 'team' && scopeFilter !== 'all') ||
     sortBy !== 'due_asc';
 
@@ -237,6 +282,7 @@ function MyTasksPage() {
     setSearchQuery('');
     setStatusFilter('all');
     setPriorityFilter('all');
+    setDeadlineFilter('all');
     setScopeFilter('all');
     setSortBy('due_asc');
   };
@@ -244,6 +290,7 @@ function MyTasksPage() {
   const handleRoleChange = (roleId) => {
     setSelectedRoleId(roleId);
     setScopeFilter('all');
+    setSelectedTaskRef(null);
     setActionFeedback(null);
   };
 
@@ -253,6 +300,7 @@ function MyTasksPage() {
     setRequests(cloneInitialRequests());
     setSequenceCounter(701);
     setHasLocalEdits(false);
+    setSelectedTaskRef(null);
     resetFilters();
     setActionFeedback({
       variant: 'blue',
@@ -272,11 +320,7 @@ function MyTasksPage() {
     assignee,
   }) => {
     const nowIso = new Date().toISOString();
-    const todayIso = nowIso.slice(0, 10);
     const normalizedDueDate = dueDate || null;
-    // Policy: Tasks without deadlines are never classified as Overdue.
-    const derivedStatus =
-      normalizedDueDate && normalizedDueDate < todayIso ? 'overdue' : 'pending';
     const nextIdNumber = sequenceCounter;
 
     setSequenceCounter((prev) => prev + 1);
@@ -289,10 +333,12 @@ function MyTasksPage() {
         ownerId: currentRole.userId,
         title,
         description,
-        status: derivedStatus,
+        status: TASK_STATUSES.PENDING,
         priority,
         dueDate: normalizedDueDate,
         progress: 0,
+        completionHistory: [],
+        reopenHistory: [],
         updatedAt: nowIso,
       };
 
@@ -320,11 +366,13 @@ function MyTasksPage() {
         ownerId: currentRole.userId,
         assigneeId: assignee.userId,
         assigneeName: assignee.name,
-        status: derivedStatus,
+        status: TASK_STATUSES.PENDING,
         priority,
         dueDate: normalizedDueDate,
         progress: 0,
         pendingRequestTypes: [],
+        completionHistory: [],
+        reopenHistory: [],
         updatedAt: nowIso,
       };
 
@@ -368,6 +416,144 @@ function MyTasksPage() {
     });
   };
 
+  const handleSaveTaskEdit = (taskId, mode, updates) => {
+    const nowIso = new Date().toISOString();
+    const updater = (prev) =>
+      prev.map((task) => {
+        if (task.id !== taskId || !canEditTask(task, currentRole, mode)) {
+          return task;
+        }
+        return {
+          ...task,
+          title: updates.title,
+          description: updates.description,
+          priority: updates.priority,
+          dueDate: updates.dueDate,
+          updatedAt: nowIso,
+        };
+      });
+
+    if (mode === 'solo') {
+      setSoloTasks(updater);
+    } else {
+      setTeamTasks(updater);
+    }
+
+    setHasLocalEdits(true);
+    setActionFeedback({
+      variant: 'green',
+      title: `Task Updated (${taskId})`,
+      message:
+        'Task details were updated in local preview state only (not saved to MySQL).',
+      showRequestsLink: false,
+    });
+  };
+
+  const handleSaveTaskProgress = (taskId, mode, nextProgress) => {
+    const nowIso = new Date().toISOString();
+    const clampedProgress = Math.max(0, Math.min(100, nextProgress));
+    const nextStatus = deriveStatusFromProgress(clampedProgress);
+
+    const updater = (prev) =>
+      prev.map((task) => {
+        if (
+          task.id !== taskId ||
+          !canUpdateTaskProgress(task, currentRole, mode) ||
+          task.status === TASK_STATUSES.COMPLETED
+        ) {
+          return task;
+        }
+
+        const isNewCompletion =
+          task.status !== TASK_STATUSES.COMPLETED &&
+          nextStatus === TASK_STATUSES.COMPLETED;
+
+        const nextCompletionHistory = isNewCompletion
+          ? [
+              ...(task.completionHistory || []),
+              {
+                completedAt: nowIso,
+                completedById: currentRole.userId,
+                completedByName: currentRole.displayName,
+              },
+            ]
+          : task.completionHistory || [];
+
+        return {
+          ...task,
+          progress: clampedProgress,
+          status: nextStatus,
+          completionHistory: nextCompletionHistory,
+          updatedAt: nowIso,
+        };
+      });
+
+    if (mode === 'solo') {
+      setSoloTasks(updater);
+    } else {
+      setTeamTasks(updater);
+    }
+
+    setHasLocalEdits(true);
+    setActionFeedback({
+      variant: 'green',
+      title: `Progress Saved (${taskId})`,
+      message:
+        nextStatus === TASK_STATUSES.COMPLETED
+          ? `Task marked Completed (100%) by ${currentRole.displayName} in local preview state.`
+          : `Progress updated to ${clampedProgress}% (${nextStatus === TASK_STATUSES.PENDING ? 'Pending' : 'In Progress'}) in local preview state.`,
+      showRequestsLink: false,
+    });
+  };
+
+  const handleReopenTask = (taskId, mode, { progress, reason }) => {
+    const nowIso = new Date().toISOString();
+    const reopenId = `REOPEN-${sequenceCounter}`;
+    const clampedProgress = Math.max(1, Math.min(99, progress));
+
+    const updater = (prev) =>
+      prev.map((task) => {
+        if (task.id !== taskId || !canReopenTask(task, currentRole, mode)) {
+          return task;
+        }
+
+        return {
+          ...task,
+          status: TASK_STATUSES.IN_PROGRESS,
+          progress: clampedProgress,
+          // Preserve all previous completionHistory entries intact.
+          completionHistory: [...(task.completionHistory || [])],
+          reopenHistory: [
+            ...(task.reopenHistory || []),
+            {
+              id: reopenId,
+              reopenedAt: nowIso,
+              reopenedById: currentRole.userId,
+              reopenedByName: currentRole.displayName,
+              progress: clampedProgress,
+              reason,
+            },
+          ],
+          updatedAt: nowIso,
+        };
+      });
+
+    if (mode === 'solo') {
+      setSoloTasks(updater);
+    } else {
+      setTeamTasks(updater);
+    }
+
+    setSequenceCounter((prev) => prev + 1);
+    setHasLocalEdits(true);
+    setActionFeedback({
+      variant: 'green',
+      title: `Task Reopened (${taskId})`,
+      message: `Status changed to In Progress (${clampedProgress}%) by ${currentRole.displayName} with completion history preserved (local preview only).`,
+      showRequestsLink: false,
+    });
+  };
+
   const primaryAction = getPrimaryActionMeta(activeTab, currentRole);
 
   return (
@@ -376,9 +562,8 @@ function MyTasksPage() {
         <div>
           <h1 className="st-my-tasks__title">My Tasks</h1>
           <p className="st-my-tasks__subtitle">
-            Manage personal Solo Workspace tasks, inspect authorized team and
-            project tasks, and create tasks or requests based on your preview
-            role.
+            Manage personal Solo Workspace tasks, inspect and update authorized
+            team and project tasks, and review permission-scoped request queues.
           </p>
         </div>
 
@@ -402,10 +587,10 @@ function MyTasksPage() {
             <Icon name="info" size={16} />
           </span>
           <div>
-            <strong>Local Preview State Only:</strong> Changes made in Stage A
-            (new tasks and task creation requests) exist only in local browser
-            memory and are <strong>not</strong> saved to MySQL or a production
-            account.
+            <strong>Local Preview State Only:</strong> Changes made in My Tasks
+            (creation, edits, progress updates, and reopening) exist only in
+            local browser memory and are <strong>not</strong> saved to MySQL or
+            a production account.
           </div>
         </div>
 
@@ -540,7 +725,7 @@ function MyTasksPage() {
         <StatCard
           label="Overdue"
           value={summaryCounts.overdue}
-          caption="Sample tasks past target due date"
+          caption="Uncompleted tasks past local due date"
           status="red"
           icon="risk"
         />
@@ -632,6 +817,8 @@ function MyTasksPage() {
               onStatusChange={setStatusFilter}
               priorityFilter={priorityFilter}
               onPriorityChange={setPriorityFilter}
+              deadlineFilter={deadlineFilter}
+              onDeadlineChange={setDeadlineFilter}
               scopeFilter={scopeFilter}
               onScopeChange={setScopeFilter}
               scopeOptions={teamScopeOptions}
@@ -662,7 +849,7 @@ function MyTasksPage() {
               <EmptyState
                 icon="search"
                 title="No tasks match your filters"
-                description="Try clearing your search term or resetting the status, priority, or scope filters."
+                description="Try clearing your search term or resetting the status, priority, deadline, or scope filters."
                 action={
                   <Button
                     variant="secondary"
@@ -681,15 +868,20 @@ function MyTasksPage() {
                     illustrative tasks
                   </span>
                   <span>
-                    {activeTab === 'solo'
-                      ? 'Row edit & detail workflows open in Stage B'
-                      : 'Detail drawer, progress & approval flows open in Stages B–C'}
+                    Select any task to inspect details, update progress, or
+                    reopen completed items
                   </span>
                 </div>
                 <TaskList
                   mode={activeTab}
                   tasks={filteredTasks}
                   currentRole={currentRole}
+                  onSelectTask={(task) =>
+                    setSelectedTaskRef({
+                      mode: activeTab,
+                      id: task.id,
+                    })
+                  }
                 />
               </>
             )}
@@ -705,6 +897,19 @@ function MyTasksPage() {
           defaultScopeKey={primaryAction.defaultScopeKey}
           onClose={() => setIsCreateModalOpen(false)}
           onCreateTaskOrRequest={handleCreateTaskOrRequest}
+        />
+      ) : null}
+
+      {selectedTask && selectedTaskRef ? (
+        <TaskDetailDrawer
+          key={`${selectedTask.id}-${selectedTask.updatedAt}`}
+          task={selectedTask}
+          mode={selectedTaskRef.mode}
+          currentRole={currentRole}
+          onClose={() => setSelectedTaskRef(null)}
+          onSaveEdit={handleSaveTaskEdit}
+          onSaveProgress={handleSaveTaskProgress}
+          onReopenTask={handleReopenTask}
         />
       ) : null}
     </div>

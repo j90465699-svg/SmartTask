@@ -54,6 +54,13 @@
   white-space: nowrap;
 }
 
+.st-task-row__due-stack {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
 .st-task-row__due--overdue {
   color: var(--color-status-red-text);
   font-weight: var(--weight-medium);
