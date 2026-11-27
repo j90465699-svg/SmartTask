@@ -1,0 +1,48 @@
+.st-auth-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  border: 1px solid transparent;
+  font-size: var(--text-xs);
+  line-height: 1.45;
+}
+
+.st-auth-alert__icon {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.st-auth-alert__body {
+  min-width: 0;
+}
+
+.st-auth-alert__title {
+  font-weight: var(--weight-semibold);
+  margin-bottom: 2px;
+}
+
+.st-auth-alert--blue {
+  background-color: var(--color-status-blue-bg);
+  border-color: var(--color-status-blue-border);
+  color: var(--color-status-blue-text);
+}
+
+.st-auth-alert--green {
+  background-color: var(--color-status-green-bg);
+  border-color: var(--color-status-green-border);
+  color: var(--color-status-green-text);
+}
+
+.st-auth-alert--amber {
+  background-color: var(--color-status-amber-bg);
+  border-color: var(--color-status-amber-border);
+  color: var(--color-status-amber-text);
+}
+
+.st-auth-alert--red {
+  background-color: var(--color-status-red-bg);
+  border-color: var(--color-status-red-border);
+  color: var(--color-status-red-text);
+}
