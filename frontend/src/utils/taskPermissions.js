@@ -227,14 +227,26 @@ export function getPrimaryActionMeta(activeTab, user) {
   if (activeTab === 'solo') {
     return {
       label: 'New Personal Task',
-      disabledReason:
-        'Phase 1 UI preview — direct Solo task creation opens in Phase 2.',
+      canCreate: true,
+      defaultScopeKey: 'solo',
+      disabledReason: '',
     };
   }
 
   if (user.id === 'individual_user') {
+    if (activeTab === 'requests') {
+      return {
+        label: 'New Personal Task',
+        canCreate: true,
+        defaultScopeKey: 'solo',
+        disabledReason: '',
+      };
+    }
+
     return {
       label: 'Team Tasks Unavailable',
+      canCreate: false,
+      defaultScopeKey: 'solo',
       disabledReason:
         'Individual User accounts manage personal tasks in Solo Workspace only.',
     };
@@ -242,17 +254,158 @@ export function getPrimaryActionMeta(activeTab, user) {
 
   if (user.id === 'team_leader') {
     return {
-      label: 'New Team Task',
-      disabledReason:
-        'Phase 1 UI preview — direct Team Leader task creation opens in Phase 2.',
+      label: 'New Team / Project Task',
+      canCreate: true,
+      defaultScopeKey: `team:${user.teamId}`,
+      disabledReason: '',
+    };
+  }
+
+  if (user.id === 'project_member' || user.id === 'project_leader') {
+    const firstProjectId = user.authorizedProjectIds[0] || '';
+    return {
+      label: 'Request Project Task',
+      canCreate: Boolean(firstProjectId),
+      defaultScopeKey: firstProjectId ? `project:${firstProjectId}` : 'solo',
+      disabledReason: firstProjectId
+        ? ''
+        : 'No authorized project assigned for task creation requests.',
     };
   }
 
   return {
-    label: 'Request New Task',
-    disabledReason:
-      'Phase 1 UI preview — task creation request form opens in Phase 2.',
+    label: 'Request Team Task',
+    canCreate: true,
+    defaultScopeKey: `team:${user.teamId}`,
+    disabledReason: '',
   };
+}
+
+export function getTaskCreationScopes(user, projectCatalog = []) {
+  const scopes = [
+    {
+      key: 'solo',
+      label: 'Private Solo Workspace (Personal)',
+      scopeLabel: 'Private Solo Workspace',
+      scopeType: 'solo',
+      mode: 'direct',
+      teamId: null,
+      teamName: null,
+      projectId: null,
+      projectName: null,
+    },
+  ];
+
+  if (user.id === 'individual_user') {
+    return scopes;
+  }
+
+  if (user.id === 'team_leader') {
+    scopes.push({
+      key: `team:${user.teamId}`,
+      label: `${user.teamName} (Team Task — Direct)`,
+      scopeLabel: user.teamName,
+      scopeType: 'team',
+      mode: 'direct',
+      teamId: user.teamId,
+      teamName: user.teamName,
+      projectId: null,
+      projectName: null,
+    });
+
+    for (const project of projectCatalog) {
+      if (project.teamId === user.teamId) {
+        scopes.push({
+          key: `project:${project.id}`,
+          label: `${project.name} (Project Task — Direct)`,
+          scopeLabel: `${project.name} (Project)`,
+          scopeType: 'project',
+          mode: 'direct',
+          teamId: project.teamId,
+          teamName: project.teamName,
+          projectId: project.id,
+          projectName: project.name,
+        });
+      }
+    }
+
+    return scopes;
+  }
+
+  if (user.id === 'team_member' || user.id === 'co_leader') {
+    scopes.push({
+      key: `team:${user.teamId}`,
+      label: `${user.teamName} (Team Creation Request)`,
+      scopeLabel: user.teamName,
+      scopeType: 'team',
+      mode: 'request',
+      teamId: user.teamId,
+      teamName: user.teamName,
+      projectId: null,
+      projectName: null,
+    });
+
+    for (const project of projectCatalog) {
+      if (
+        project.teamId === user.teamId &&
+        user.authorizedProjectIds.includes(project.id)
+      ) {
+        scopes.push({
+          key: `project:${project.id}`,
+          label: `${project.name} (Project Creation Request)`,
+          scopeLabel: `${project.name} (Project)`,
+          scopeType: 'project',
+          mode: 'request',
+          teamId: project.teamId,
+          teamName: project.teamName,
+          projectId: project.id,
+          projectName: project.name,
+        });
+      }
+    }
+
+    return scopes;
+  }
+
+  if (user.id === 'project_member' || user.id === 'project_leader') {
+    for (const project of projectCatalog) {
+      if (user.authorizedProjectIds.includes(project.id)) {
+        scopes.push({
+          key: `project:${project.id}`,
+          label: `${project.name} (Project Creation Request)`,
+          scopeLabel: `${project.name} (Project)`,
+          scopeType: 'project',
+          mode: 'request',
+          teamId: project.teamId,
+          teamName: project.teamName,
+          projectId: project.id,
+          projectName: project.name,
+        });
+      }
+    }
+
+    return scopes;
+  }
+
+  return scopes;
+}
+
+export function getEligibleAssigneesForScope(scope, assigneePool = []) {
+  if (!scope || scope.mode !== 'direct' || scope.scopeType === 'solo') {
+    return [];
+  }
+
+  if (scope.scopeType === 'project' && scope.projectId) {
+    return assigneePool.filter((member) =>
+      member.projectIds.includes(scope.projectId),
+    );
+  }
+
+  if (scope.scopeType === 'team' && scope.teamId) {
+    return assigneePool.filter((member) => member.teamId === scope.teamId);
+  }
+
+  return [];
 }
 
 export function getSoloTaskActionLabel() {

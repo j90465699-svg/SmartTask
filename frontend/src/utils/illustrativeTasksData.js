@@ -430,3 +430,62 @@ export const ILLUSTRATIVE_REQUESTS = [
     submittedAt: '2026-11-27T07:00:00Z',
   },
 ];
+
+export const ILLUSTRATIVE_PROJECT_CATALOG = [
+  {
+    id: 'proj-core',
+    name: 'Core Platform',
+    teamId: 'team-core',
+    teamName: 'Product Delivery Team',
+  },
+  {
+    id: 'proj-data',
+    name: 'Data Layer',
+    teamId: 'team-core',
+    teamName: 'Product Delivery Team',
+  },
+  {
+    id: 'proj-collab',
+    name: 'Team Collaboration',
+    teamId: 'team-core',
+    teamName: 'Product Delivery Team',
+  },
+];
+
+export const ILLUSTRATIVE_ASSIGNEE_POOL = [
+  {
+    userId: 'u-tl-rivera',
+    name: 'A. Rivera',
+    roleLabel: 'Team Leader',
+    teamId: 'team-core',
+    projectIds: ['proj-core', 'proj-data', 'proj-collab'],
+  },
+  {
+    userId: 'u-tm-santos',
+    name: 'M. Santos',
+    roleLabel: 'Team Member',
+    teamId: 'team-core',
+    projectIds: ['proj-core', 'proj-collab'],
+  },
+  {
+    userId: 'u-pm-patel',
+    name: 'K. Patel',
+    roleLabel: 'Project Member',
+    teamId: null,
+    projectIds: ['proj-data'],
+  },
+  {
+    userId: 'u-pl-chen',
+    name: 'L. Chen',
+    roleLabel: 'Project Leader',
+    teamId: null,
+    projectIds: ['proj-data', 'proj-collab'],
+  },
+  {
+    userId: 'u-cl-reyes',
+    name: 'J. Reyes',
+    roleLabel: 'Authorized Co-Leader',
+    teamId: 'team-core',
+    projectIds: ['proj-core', 'proj-collab'],
+  },
+];

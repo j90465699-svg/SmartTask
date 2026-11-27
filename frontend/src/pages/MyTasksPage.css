@@ -26,9 +26,18 @@
   max-width: 68ch;
 }
 
+.st-my-tasks__header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 .st-my-tasks__notice {
   display: flex;
-  align-items: flex-start;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
   gap: var(--space-3);
   padding: var(--space-3) var(--space-4);
   background-color: var(--color-status-blue-bg);
@@ -39,9 +48,54 @@
   line-height: var(--leading-normal);
 }
 
+.st-my-tasks__notice-main {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  flex: 1 1 320px;
+}
+
 .st-my-tasks__notice-icon {
   flex-shrink: 0;
   margin-top: 2px;
+}
+
+.st-my-tasks__feedback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-lg);
+  border: 1px solid transparent;
+  font-size: var(--text-xs);
+  line-height: var(--leading-normal);
+}
+
+.st-my-tasks__feedback--green {
+  background-color: var(--color-status-green-bg);
+  border-color: var(--color-status-green-border);
+  color: var(--color-status-green-text);
+}
+
+.st-my-tasks__feedback--blue {
+  background-color: var(--color-status-blue-bg);
+  border-color: var(--color-status-blue-border);
+  color: var(--color-status-blue-text);
+}
+
+.st-my-tasks__feedback-main {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  flex: 1 1 280px;
+}
+
+.st-my-tasks__feedback-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 /* Preview Role Switcher */

@@ -67,7 +67,14 @@ function RequestRow({ request, currentRole, mode }) {
           {request.proposedPriority ? (
             <span>Proposed Priority: {request.proposedPriority}</span>
           ) : null}
-          {request.proposedDueDate ? (
+          {request.requestType === REQUEST_TYPES.TASK_CREATION ? (
+            <span className="tabular-nums">
+              Proposed Due:{' '}
+              {request.proposedDueDate
+                ? formatDate(request.proposedDueDate)
+                : 'No Deadline'}
+            </span>
+          ) : request.proposedDueDate ? (
             <span className="tabular-nums">
               Proposed Due: {formatDate(request.proposedDueDate)}
             </span>

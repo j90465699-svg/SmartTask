@@ -6,6 +6,7 @@ import Icon from '../components/Icon.jsx';
 import SectionCard from '../components/SectionCard.jsx';
 import StatCard from '../components/StatCard.jsx';
 import RequestsQueue from '../components/tasks/RequestsQueue.jsx';
+import TaskFormModal from '../components/tasks/TaskFormModal.jsx';
 import TaskList from '../components/tasks/TaskList.jsx';
 import TaskToolbar from '../components/tasks/TaskToolbar.jsx';
 import {
@@ -20,6 +21,7 @@ import {
   getVisibleSoloTasks,
   getVisibleTeamTasks,
   PREVIEW_ROLES,
+  REQUEST_TYPES,
 } from '../utils/taskPermissions.js';
 import './MyTasksPage.css';
 
@@ -28,6 +30,30 @@ const PRIORITY_WEIGHT = {
   medium: 2,
   low: 1,
 };
+
+function cloneInitialSoloTasks() {
+  return ILLUSTRATIVE_SOLO_TASKS.map((task) => ({ ...task }));
+}
+
+function cloneInitialTeamTasks() {
+  return ILLUSTRATIVE_TEAM_TASKS.map((task) => ({
+    ...task,
+    pendingRequestTypes: [...(task.pendingRequestTypes || [])],
+  }));
+}
+
+function cloneInitialRequests() {
+  return ILLUSTRATIVE_REQUESTS.map((req) => ({ ...req }));
+}
+
+function compareDueDates(aDate, bDate, direction = 'asc') {
+  if (!aDate && !bDate) return 0;
+  if (!aDate) return 1;
+  if (!bDate) return -1;
+  return direction === 'desc'
+    ? bDate.localeCompare(aDate)
+    : aDate.localeCompare(bDate);
+}
 
 function filterAndSortTasks(tasks, filters) {
   const query = filters.searchQuery.trim().toLowerCase();
@@ -67,7 +93,7 @@ function filterAndSortTasks(tasks, filters) {
   return [...filtered].sort((a, b) => {
     switch (filters.sortBy) {
       case 'due_desc':
-        return b.dueDate.localeCompare(a.dueDate);
+        return compareDueDates(a.dueDate, b.dueDate, 'desc');
       case 'priority_desc':
         return (
           (PRIORITY_WEIGHT[b.priority] || 0) -
@@ -79,7 +105,7 @@ function filterAndSortTasks(tasks, filters) {
         return b.updatedAt.localeCompare(a.updatedAt);
       case 'due_asc':
       default:
-        return a.dueDate.localeCompare(b.dueDate);
+        return compareDueDates(a.dueDate, b.dueDate, 'asc');
     }
   });
 }
@@ -87,6 +113,15 @@ function filterAndSortTasks(tasks, filters) {
 function MyTasksPage() {
   const [selectedRoleId, setSelectedRoleId] = useState('team_member');
   const [activeTab, setActiveTab] = useState('solo');
+  const [soloTasks, setSoloTasks] = useState(cloneInitialSoloTasks);
+  const [teamTasks, setTeamTasks] = useState(cloneInitialTeamTasks);
+  const [requests, setRequests] = useState(cloneInitialRequests);
+  const [sequenceCounter, setSequenceCounter] = useState(701);
+  const [hasLocalEdits, setHasLocalEdits] = useState(false);
+
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [actionFeedback, setActionFeedback] = useState(null);
+
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [priorityFilter, setPriorityFilter] = useState('all');
@@ -99,18 +134,18 @@ function MyTasksPage() {
   );
 
   const visibleSoloTasks = useMemo(
-    () => getVisibleSoloTasks(ILLUSTRATIVE_SOLO_TASKS, currentRole),
-    [currentRole],
+    () => getVisibleSoloTasks(soloTasks, currentRole),
+    [soloTasks, currentRole],
   );
 
   const visibleTeamTasks = useMemo(
-    () => getVisibleTeamTasks(ILLUSTRATIVE_TEAM_TASKS, currentRole),
-    [currentRole],
+    () => getVisibleTeamTasks(teamTasks, currentRole),
+    [teamTasks, currentRole],
   );
 
   const { awaitingDecision, submittedByMe } = useMemo(
-    () => getVisibleRequests(ILLUSTRATIVE_REQUESTS, currentRole),
-    [currentRole],
+    () => getVisibleRequests(requests, currentRole),
+    [requests, currentRole],
   );
 
   const pendingRequestCount = useMemo(() => {
@@ -209,6 +244,128 @@ function MyTasksPage() {
   const handleRoleChange = (roleId) => {
     setSelectedRoleId(roleId);
     setScopeFilter('all');
+    setActionFeedback(null);
+  };
+
+  const handleResetPreviewData = () => {
+    setSoloTasks(cloneInitialSoloTasks());
+    setTeamTasks(cloneInitialTeamTasks());
+    setRequests(cloneInitialRequests());
+    setSequenceCounter(701);
+    setHasLocalEdits(false);
+    resetFilters();
+    setActionFeedback({
+      variant: 'blue',
+      title: 'Local Preview Data Restored',
+      message:
+        'Tasks and requests have been reset to the original illustrative baseline. No database was modified.',
+      showRequestsLink: false,
+    });
+  };
+
+  const handleCreateTaskOrRequest = ({
+    scope,
+    title,
+    description,
+    priority,
+    dueDate,
+    assignee,
+  }) => {
+    const nowIso = new Date().toISOString();
+    const todayIso = nowIso.slice(0, 10);
+    const normalizedDueDate = dueDate || null;
+    // Policy: Tasks without deadlines are never classified as Overdue.
+    const derivedStatus =
+      normalizedDueDate && normalizedDueDate < todayIso ? 'overdue' : 'pending';
+    const nextIdNumber = sequenceCounter;
+
+    setSequenceCounter((prev) => prev + 1);
+    setHasLocalEdits(true);
+    setIsCreateModalOpen(false);
+
+    if (scope.scopeType === 'solo') {
+      const newSoloTask = {
+        id: `SOLO-${nextIdNumber}`,
+        ownerId: currentRole.userId,
+        title,
+        description,
+        status: derivedStatus,
+        priority,
+        dueDate: normalizedDueDate,
+        progress: 0,
+        updatedAt: nowIso,
+      };
+
+      setSoloTasks((prev) => [newSoloTask, ...prev]);
+      setActiveTab('solo');
+      setActionFeedback({
+        variant: 'green',
+        title: `Personal Task Created (${newSoloTask.id})`,
+        message: `"${title}" was added to ${currentRole.displayName}'s Solo Workspace in local preview state (not saved to MySQL).`,
+        showRequestsLink: false,
+      });
+      return;
+    }
+
+    if (scope.mode === 'direct') {
+      const newTeamTask = {
+        id: `TSK-${nextIdNumber}`,
+        title,
+        description,
+        teamId: scope.teamId,
+        teamName: scope.teamName,
+        projectId: scope.projectId,
+        projectName: scope.projectName,
+        scopeType: scope.scopeType,
+        ownerId: currentRole.userId,
+        assigneeId: assignee.userId,
+        assigneeName: assignee.name,
+        status: derivedStatus,
+        priority,
+        dueDate: normalizedDueDate,
+        progress: 0,
+        pendingRequestTypes: [],
+        updatedAt: nowIso,
+      };
+
+      setTeamTasks((prev) => [newTeamTask, ...prev]);
+      setActiveTab('team');
+      setActionFeedback({
+        variant: 'green',
+        title: `Official Task Created (${newTeamTask.id})`,
+        message: `"${title}" was added to ${scope.scopeLabel} and assigned to ${assignee.name} in local preview state (not saved to MySQL).`,
+        showRequestsLink: false,
+      });
+      return;
+    }
+
+    const newRequest = {
+      id: `REQ-${nextIdNumber}`,
+      requestType: REQUEST_TYPES.TASK_CREATION,
+      status: 'pending',
+      teamId: scope.teamId,
+      projectId: scope.projectId,
+      scopeLabel: scope.scopeLabel,
+      taskId: null,
+      taskTitle: title,
+      description,
+      requesterId: currentRole.userId,
+      requesterName: currentRole.displayName,
+      proposedPriority: priority,
+      proposedDueDate: normalizedDueDate,
+      summary:
+        description ||
+        `Task creation request submitted by ${currentRole.displayName} (${currentRole.label}) — pending authorized review.`,
+      submittedAt: nowIso,
+    };
+
+    setRequests((prev) => [newRequest, ...prev]);
+    setActionFeedback({
+      variant: 'green',
+      title: `Task Creation Request Submitted (${newRequest.id})`,
+      message: `"${title}" is recorded as Pending Review under ${scope.scopeLabel} in local preview state. It will not appear as an official task until approved.`,
+      showRequestsLink: activeTab !== 'requests',
+    });
   };
 
   const primaryAction = getPrimaryActionMeta(activeTab, currentRole);
@@ -220,32 +377,84 @@ function MyTasksPage() {
           <h1 className="st-my-tasks__title">My Tasks</h1>
           <p className="st-my-tasks__subtitle">
             Manage personal Solo Workspace tasks, inspect authorized team and
-            project tasks, and review permission-scoped request queues.
+            project tasks, and create tasks or requests based on your preview
+            role.
           </p>
         </div>
 
-        <Button
-          variant="primary"
-          size="md"
-          disabled
-          title={primaryAction.disabledReason}
-        >
-          <Icon name="plus" size={16} />
-          <span>{primaryAction.label} (Phase 2)</span>
-        </Button>
+        <div className="st-my-tasks__header-actions">
+          <Button
+            variant="primary"
+            size="md"
+            disabled={!primaryAction.canCreate}
+            title={primaryAction.disabledReason || undefined}
+            onClick={() => setIsCreateModalOpen(true)}
+          >
+            <Icon name="plus" size={16} />
+            <span>{primaryAction.label}</span>
+          </Button>
+        </div>
       </div>
 
       <div className="st-my-tasks__notice" role="status">
-        <span className="st-my-tasks__notice-icon" aria-hidden="true">
-          <Icon name="info" size={16} />
-        </span>
-        <div>
-          <strong>Phase 1 Interface Preview (Illustrative Sample Data):</strong>{' '}
-          All task records, assignments, and requests are local sample data. No
-          live database, authentication, or Machine Learning predictions are
-          connected.
+        <div className="st-my-tasks__notice-main">
+          <span className="st-my-tasks__notice-icon" aria-hidden="true">
+            <Icon name="info" size={16} />
+          </span>
+          <div>
+            <strong>Local Preview State Only:</strong> Changes made in Stage A
+            (new tasks and task creation requests) exist only in local browser
+            memory and are <strong>not</strong> saved to MySQL or a production
+            account.
+          </div>
         </div>
+
+        <Button
+          variant="secondary"
+          size="sm"
+          disabled={!hasLocalEdits && !hasActiveFilters}
+          onClick={handleResetPreviewData}
+        >
+          <Icon name="refresh" size={14} />
+          <span>Reset Local Preview Data</span>
+        </Button>
       </div>
+
+      {actionFeedback ? (
+        <div
+          className={`st-my-tasks__feedback st-my-tasks__feedback--${actionFeedback.variant}`}
+          role="status"
+        >
+          <div className="st-my-tasks__feedback-main">
+            <Icon
+              name={actionFeedback.variant === 'green' ? 'check' : 'info'}
+              size={16}
+            />
+            <div>
+              <strong>{actionFeedback.title}:</strong> {actionFeedback.message}
+            </div>
+          </div>
+          <div className="st-my-tasks__feedback-actions">
+            {actionFeedback.showRequestsLink ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => setActiveTab('requests')}
+              >
+                View Requests & Approvals
+              </Button>
+            ) : null}
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setActionFeedback(null)}
+              aria-label="Dismiss feedback notice"
+            >
+              Dismiss
+            </Button>
+          </div>
+        </div>
+      ) : null}
 
       <section
         className="st-role-switcher"
@@ -257,6 +466,9 @@ function MyTasksPage() {
               UI Preview Role Switcher
             </span>
             <Badge variant="neutral">Illustrative Only · Not Security</Badge>
+            {hasLocalEdits ? (
+              <Badge variant="amber">Local Preview Modified</Badge>
+            ) : null}
           </div>
           <span className="st-role-switcher__persona">
             Active Sample Persona: <strong>{currentRole.displayName}</strong> (
@@ -264,7 +476,11 @@ function MyTasksPage() {
           </span>
         </div>
 
-        <div className="st-role-switcher__pills" role="group" aria-label="Select preview role">
+        <div
+          className="st-role-switcher__pills"
+          role="group"
+          aria-label="Select preview role"
+        >
           {PREVIEW_ROLES.map((role) => {
             const isSelected = role.id === currentRole.id;
             return (
@@ -466,8 +682,8 @@ function MyTasksPage() {
                   </span>
                   <span>
                     {activeTab === 'solo'
-                      ? 'Direct Solo actions open in Phase 2'
-                      : 'Interactive progress & request flows open in Phase 2'}
+                      ? 'Row edit & detail workflows open in Stage B'
+                      : 'Detail drawer, progress & approval flows open in Stages B–C'}
                   </span>
                 </div>
                 <TaskList
@@ -480,6 +696,17 @@ function MyTasksPage() {
           </SectionCard>
         )}
       </div>
+
+      {isCreateModalOpen ? (
+        <TaskFormModal
+          key={`${selectedRoleId}-${primaryAction.defaultScopeKey}`}
+          isOpen={isCreateModalOpen}
+          currentRole={currentRole}
+          defaultScopeKey={primaryAction.defaultScopeKey}
+          onClose={() => setIsCreateModalOpen(false)}
+          onCreateTaskOrRequest={handleCreateTaskOrRequest}
+        />
+      ) : null}
     </div>
   );
 }

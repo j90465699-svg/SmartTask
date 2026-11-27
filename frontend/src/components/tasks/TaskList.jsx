@@ -36,6 +36,7 @@ const PENDING_REQUEST_META = {
 };
 
 function formatDueDate(dateString) {
+  if (!dateString) return 'No Deadline';
   const parsed = new Date(`${dateString}T00:00:00`);
   if (Number.isNaN(parsed.getTime())) return dateString;
   return parsed.toLocaleDateString('en-US', {
@@ -124,7 +125,11 @@ function TaskList({ mode, tasks, currentRole }) {
 
                   <td
                     className={`st-task-row__due ${
-                      task.status === 'overdue' ? 'st-task-row__due--overdue' : ''
+                      task.dueDate && task.status === 'overdue'
+                        ? 'st-task-row__due--overdue'
+                        : !task.dueDate
+                          ? 'st-task-row__muted'
+                          : ''
                     }`}
                   >
                     {formatDueDate(task.dueDate)}
@@ -210,10 +215,16 @@ function TaskList({ mode, tasks, currentRole }) {
                 </Badge>
                 <span
                   className={`st-task-row__due ${
-                    task.status === 'overdue' ? 'st-task-row__due--overdue' : ''
+                    task.dueDate && task.status === 'overdue'
+                      ? 'st-task-row__due--overdue'
+                      : !task.dueDate
+                        ? 'st-task-row__muted'
+                        : ''
                   }`}
                 >
-                  Due {formatDueDate(task.dueDate)}
+                  {task.dueDate
+                    ? `Due ${formatDueDate(task.dueDate)}`
+                    : 'No Deadline'}
                 </span>
               </div>
 
