@@ -23,15 +23,8 @@ export const NAVIGATION_GROUPS = [
         title: 'My Tasks',
         breadcrumb: 'SmartTask Workspace / My Tasks',
         icon: 'tasks',
-        isImplemented: false,
-        badgeText: 'Planned Module',
-        summary:
-          'Personal and team task management workspace for creating, filtering, prioritizing, and tracking task progress.',
-        plannedCapabilities: [
-          'Task creation, status updates, priority levels, and due date tracking',
-          'Filtering by project, assignee, status, and deadline urgency',
-          'Backend validation and role-based access enforcement via Express and MySQL',
-        ],
+        isImplemented: true,
+        badgeText: 'Sample Data Preview',
       },
       {
         id: 'projects',
