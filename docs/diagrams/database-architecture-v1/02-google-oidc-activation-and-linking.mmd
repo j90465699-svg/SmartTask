@@ -1,0 +1,41 @@
+sequenceDiagram
+    actor User
+    participant API as Express Auth Controller
+    participant Google as Google OIDC Verifier
+    participant DB as MySQL Transaction
+
+    Note over User,DB: Path A: Sign-In / Sign-Up via Google OIDC (No Automatic Email Merge)
+    User->>API: POST /api/auth/google (idToken)
+    API->>Google: Verify signature, aud, iss, exp, sub, email, email_verified
+    Google-->>API: Verified claims (sub, email, name, email_verified=true)
+    API->>DB: BEGIN TRANSACTION
+    DB->>DB: SELECT * FROM user_auth_identities WHERE provider='google' AND provider_subject=sub FOR UPDATE
+    alt Existing linked Google identity
+        DB->>DB: UPDATE user_auth_identities SET last_login_at=NOW() WHERE id=identity.id
+        DB->>DB: INSERT sessions (user_id=identity.user_id, token_hash, expires_at)
+        DB-->>API: COMMIT
+        API-->>User: 200 OK (session established)
+    else No linked Google identity for sub
+        DB->>DB: SELECT id FROM users WHERE email=claims.email FOR UPDATE
+        alt Existing user shares email
+            DB-->>API: ROLLBACK
+            API-->>User: 409 Conflict (account exists; sign in and link Google explicitly from settings)
+        else Brand new user
+            DB->>DB: INSERT users (email=claims.email, password_hash=NULL, email_verified=1, email_verified_at=NOW(), account_status='active')
+            DB->>DB: INSERT user_auth_identities (user_id=NEW.id, provider='google', provider_subject=sub, provider_email=claims.email)
+            DB->>DB: INSERT solo_workspaces (owner_user_id=NEW.id)
+            DB->>DB: INSERT sessions (user_id=NEW.id, token_hash, expires_at)
+            DB-->>API: COMMIT
+            API-->>User: 200 OK (account & solo workspace provisioned)
+        end
+    end
+
+    Note over User,DB: Path B: Authenticated Explicit Google Linking
+    User->>API: POST /api/auth/link-google (active session + idToken)
+    API->>Google: Verify idToken (sub, email, email_verified=true)
+    API->>DB: BEGIN TRANSACTION
+    DB->>DB: SELECT * FROM users WHERE id=session.user_id AND account_status='active' FOR UPDATE
+    DB->>DB: Verify claims.email_verified=true and (claims.sub unused by another user)
+    DB->>DB: INSERT user_auth_identities (user_id=session.user_id, provider='google', provider_subject=claims.sub, provider_email=claims.email)
+    DB-->>API: COMMIT
+    API-->>User: 200 OK (Google identity linked explicitly)

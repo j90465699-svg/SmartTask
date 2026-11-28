@@ -1,0 +1,36 @@
+sequenceDiagram
+    actor Leader as Team Leader
+    participant API as Express Team Controller
+    participant DB as MySQL Transaction
+
+    Leader->>API: POST /api/teams (name, timezone)
+    API->>DB: BEGIN TRANSACTION
+    DB->>DB: INSERT teams (name, slug, owner_user_id=Leader.id, timezone, status='active', created_by=Leader.id)
+    DB->>DB: INSERT team_memberships (team_id=NEW.id, user_id=Leader.id, team_role='team_leader', status='active', added_by=Leader.id)
+    DB->>DB: INSERT team_membership_events (team_membership_id=tm.id, team_id=NEW.id, user_id=Leader.id, event_type='added', new_role='team_leader', new_status='active', actor_user_id=Leader.id)
+    DB-->>API: COMMIT
+    API-->>Leader: 201 Created
+
+    Note over Leader,DB: Co-Leader Delegation Episode Grant, Revocation & Regranting
+    Leader->>API: PUT /api/teams/:teamId/delegations (membershipId, category, action='grant'|'revoke', reason?)
+    API->>DB: BEGIN TRANSACTION
+    DB->>DB: SELECT * FROM team_memberships WHERE id=membershipId AND team_id=teamId AND status='active' FOR UPDATE
+    alt action == 'grant'
+        DB->>DB: SELECT id FROM co_leader_delegations WHERE team_membership_id=membershipId AND category=? AND status='active' FOR UPDATE
+        alt No active episode (initial grant or all prior episodes status='revoked')
+            DB->>DB: INSERT co_leader_delegations (team_membership_id=membershipId, category=?, status='active', granted_by=Leader.id, granted_at=NOW())
+            DB->>DB: INSERT co_leader_delegation_events (co_leader_delegation_id=NEW.id, team_membership_id=membershipId, team_id=teamId, user_id=tm.user_id, category=?, event_type='granted', actor_user_id=Leader.id, reason=?)
+            DB-->>API: COMMIT
+            API-->>Leader: 201 Created (new active episode)
+        else Active episode already exists
+            DB-->>API: ROLLBACK
+            API-->>Leader: 409 Conflict (already actively delegated)
+        end
+    else action == 'revoke'
+        DB->>DB: SELECT id FROM co_leader_delegations WHERE team_membership_id=membershipId AND category=? AND status='active' FOR UPDATE
+        DB->>DB: UPDATE co_leader_delegations SET status='revoked', revoked_by=Leader.id, revoked_at=NOW(), revoke_reason=? WHERE id=activeRow.id
+        Note right of DB: active_delegation_key becomes NULL; row stays intact for audit & future regranting
+        DB->>DB: INSERT co_leader_delegation_events (co_leader_delegation_id=activeRow.id, team_membership_id=membershipId, team_id=teamId, user_id=tm.user_id, category=?, event_type='revoked', actor_user_id=Leader.id, reason=?)
+        DB-->>API: COMMIT
+        API-->>Leader: 200 OK (episode revoked)
+    end

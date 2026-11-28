@@ -1,0 +1,25 @@
+sequenceDiagram
+    actor Actor as Authorized Creator
+    participant API as Express Task Controller
+    participant DB as MySQL Transaction
+
+    Actor->>API: POST /api/tasks (scope_type, workspace/team/projectId, title, priority, due_date, assignee_user_id?)
+    API->>DB: BEGIN TRANSACTION
+    alt scope_type == 'solo'
+        DB->>DB: Verify solo_workspaces.owner_user_id == Actor.id
+        DB->>DB: INSERT tasks (scope_type='solo', solo_workspace_id=ws.id, priority, workflow_status='pending', progress_percent=0, created_by=Actor.id)
+        Note right of DB: Solo tasks NEVER insert task_assignments (composite FK prohibits 'solo')
+        DB->>DB: INSERT task_audit_logs (task_id=NEW.id, task_request_id=NULL, actor_user_id=Actor.id, action_type='created')
+        DB-->>API: COMMIT
+        API-->>Actor: 201 Created
+    else scope_type in ('team', 'project')
+        DB->>DB: Verify Actor is active Team Leader and assignee_user_id is active member in target scope
+        DB->>DB: INSERT tasks (scope_type, team_id, project_id?, priority, workflow_status='pending', progress_percent=0, created_by=Actor.id)
+        DB->>DB: INSERT task_assignments (task_id=NEW.id, task_scope_type=scope_type, assignee_user_id=assignee_user_id, assigned_by=Actor.id, is_current=1, assignment_reason='initial_assignment')
+        DB->>DB: INSERT task_audit_logs (task_id=NEW.id, task_request_id=NULL, actor_user_id=Actor.id, action_type='created')
+        alt assignee_user_id != Actor.id
+            DB->>DB: INSERT notifications (recipient_user_id=assignee_user_id, notification_type='task_assigned', entity_type='task', entity_id=NEW.id)
+        end
+        DB-->>API: COMMIT
+        API-->>Actor: 201 Created
+    end

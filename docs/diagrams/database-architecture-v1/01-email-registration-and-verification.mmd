@@ -1,0 +1,33 @@
+sequenceDiagram
+    actor User
+    participant API as Express Auth Controller
+    participant DB as MySQL Transaction
+    participant Outbox as Email Outbox Worker
+
+    User->>API: POST /api/auth/register (email, username, password)
+    API->>API: Validate input & hash password (Argon2id/bcrypt)
+    API->>DB: BEGIN TRANSACTION
+    DB->>DB: INSERT users (email, username, password_hash, account_status='pending_verification', email_verified=0)
+    Note right of DB: Local credentials live solely on users.password_hash; no local row in user_auth_identities
+    DB->>DB: INSERT solo_workspaces (owner_user_id=user.id)
+    DB->>DB: INSERT auth_tokens (user_id=user.id, token_type='email_verify', token_hash=SHA256(rawToken))
+    DB->>DB: INSERT email_outbox (recipient_user_id=user.id, auth_token_id=token.id, email_type='email_verify', encrypted_payload=AES-GCM(rawToken))
+    DB-->>API: COMMIT
+    API-->>User: 201 Created (verification required)
+
+    Outbox->>DB: SELECT * FROM email_outbox WHERE status='pending' AND next_attempt_at <= NOW() FOR UPDATE SKIP LOCKED
+    Outbox->>Outbox: Decrypt payload & send verification email
+    Outbox->>DB: UPDATE email_outbox SET status='sent', sent_at=NOW(), encrypted_payload='[SCRUBBED]', scrubbed_at=NOW()
+
+    User->>API: POST /api/auth/verify-email (rawToken)
+    API->>DB: BEGIN TRANSACTION
+    DB->>DB: SELECT * FROM auth_tokens WHERE token_hash=SHA256(rawToken) FOR UPDATE
+    alt Token valid, unconsumed, uninvalidated, unexpired
+        DB->>DB: UPDATE auth_tokens SET consumed_at=NOW() WHERE id=token.id
+        DB->>DB: UPDATE users SET email_verified=1, email_verified_at=NOW(), account_status='active' WHERE id=token.user_id
+        DB-->>API: COMMIT
+        API-->>User: 200 OK (account active)
+    else Invalid or expired token
+        DB-->>API: ROLLBACK
+        API-->>User: 400 Bad Request
+    end

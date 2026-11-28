@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Service as Account Provisioning / Repair Service
+    participant DB as MySQL Transaction
+
+    Service->>DB: BEGIN TRANSACTION
+    DB->>DB: SELECT id, timezone FROM users WHERE id=? FOR UPDATE
+    DB->>DB: SELECT id FROM solo_workspaces WHERE owner_user_id=? FOR UPDATE
+    alt Solo workspace missing
+        DB->>DB: INSERT solo_workspaces (owner_user_id=user.id, name='Personal Workspace', timezone=COALESCE(user.timezone, 'UTC'))
+        DB-->>Service: COMMIT (created)
+    else Solo workspace already exists
+        DB-->>Service: COMMIT (idempotent no-op)
+    end

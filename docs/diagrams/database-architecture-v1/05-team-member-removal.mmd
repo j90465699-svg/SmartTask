@@ -1,0 +1,42 @@
+sequenceDiagram
+    actor Leader as Team Leader
+    participant API as Express Team Controller
+    participant DB as MySQL Transaction
+
+    Leader->>API: POST /api/teams/:teamId/members/:userId/remove (replacements[], reason)
+    API->>DB: BEGIN TRANSACTION
+    DB->>DB: SELECT * FROM teams WHERE id=teamId FOR UPDATE
+    DB->>DB: SELECT * FROM team_memberships WHERE team_id=teamId AND status='active' FOR UPDATE
+    alt Target is team.owner_user_id or last active team_leader
+        DB-->>API: ROLLBACK
+        API-->>Leader: 409 Conflict (transfer ownership or promote another leader first)
+    else Removal allowed
+        DB->>DB: SELECT t.id, t.scope_type, t.project_id, ta.id AS assignment_id FROM tasks t JOIN task_assignments ta ON ta.task_id=t.id AND ta.is_current=1 WHERE t.team_id=teamId AND ta.assignee_user_id=userId AND t.is_archived=0 AND t.workflow_status <> 'completed' ORDER BY t.id ASC FOR UPDATE
+        loop For each active assigned task
+            API->>DB: Verify replacements[task.id] exists and is eligible (active team member for team scope; active project member for project scope)
+            alt Missing or ineligible replacement
+                DB-->>API: ROLLBACK
+                API-->>Leader: 409 Conflict (explicit eligible replacement required for every active task)
+            else Replacement valid
+                DB->>DB: UPDATE task_assignments SET is_current=0, unassigned_at=NOW(), unassigned_by=Leader.id WHERE id=assignment_id
+                DB->>DB: INSERT task_assignments (task_id=t.id, task_scope_type=t.scope_type, assignee_user_id=replacementId, assigned_by=Leader.id, is_current=1, assignment_reason='member_removal_handover')
+                DB->>DB: INSERT task_audit_logs (task_id=t.id, task_request_id=NULL, actor_user_id=Leader.id, action_type='reassigned')
+                DB->>DB: INSERT notifications (recipient_user_id=replacementId, notification_type='task_reassigned', entity_type='task', entity_id=t.id)
+            end
+        end
+        DB->>DB: SELECT * FROM co_leader_delegations WHERE team_membership_id=targetMembership.id AND status='active' FOR UPDATE
+        loop For each active delegation episode
+            DB->>DB: UPDATE co_leader_delegations SET status='revoked', revoked_by=Leader.id, revoked_at=NOW(), revoke_reason='team_membership_removed' WHERE id=del.id
+            DB->>DB: INSERT co_leader_delegation_events (co_leader_delegation_id=del.id, team_membership_id=targetMembership.id, team_id=teamId, user_id=userId, category=del.category, event_type='revoked', actor_user_id=Leader.id, reason='team_membership_removed')
+        end
+        DB->>DB: SELECT * FROM project_memberships WHERE team_membership_id=targetMembership.id AND status='active' FOR UPDATE
+        loop For each active project membership
+            DB->>DB: UPDATE project_memberships SET status='removed', removed_at=NOW(), removed_by=Leader.id, removal_reason='team_membership_removed' WHERE id=pm.id
+            DB->>DB: INSERT project_membership_events (project_membership_id=pm.id, project_id=pm.project_id, team_id=teamId, user_id=userId, event_type='removed', previous_role=pm.project_role, previous_status='active', new_status='removed', actor_user_id=Leader.id)
+        end
+        DB->>DB: UPDATE team_memberships SET status='removed', removed_at=NOW(), removed_by=Leader.id, removal_reason=reason WHERE id=targetMembership.id
+        DB->>DB: INSERT team_membership_events (team_membership_id=targetMembership.id, team_id=teamId, user_id=userId, event_type='removed', previous_role=targetMembership.team_role, previous_status='active', new_status='removed', actor_user_id=Leader.id, reason=reason)
+        DB->>DB: INSERT notifications (recipient_user_id=userId, notification_type='team_membership_removed', entity_type='team', entity_id=teamId)
+        DB-->>API: COMMIT
+        API-->>Leader: 200 OK
+    end

@@ -1,0 +1,33 @@
+sequenceDiagram
+    actor Owner as Current Team Owner
+    actor Nominee as Active Team Member / Leader
+    participant API as Express Team Controller
+    participant DB as MySQL Transaction
+
+    Owner->>API: POST /api/teams/:teamId/ownership-transfers (to_owner_user_id=Nominee.id, reason)
+    API->>DB: BEGIN TRANSACTION
+    DB->>DB: Verify Owner == teams.owner_user_id and Nominee has active team_membership in teamId
+    DB->>DB: UPDATE team_ownership_transfers SET status='cancelled', responded_at=NOW() WHERE team_id=teamId AND status='pending'
+    DB->>DB: INSERT team_ownership_transfers (team_id, from_owner_user_id=Owner.id, to_owner_user_id=Nominee.id, initiated_by=Owner.id, status='pending', expires_at)
+    DB->>DB: INSERT email_outbox (recipient_user_id=Nominee.id, team_ownership_transfer_id=NEW.id, email_type='ownership_transfer', recipient_email=Nominee.email, encrypted_payload=AES-GCM(transferInfo))
+    DB->>DB: INSERT notifications (recipient_user_id=Nominee.id, notification_type='ownership_transfer_pending', entity_type='team_ownership_transfer', entity_id=NEW.id)
+    DB-->>API: COMMIT
+
+    Nominee->>API: POST /api/teams/:teamId/ownership-transfers/:transferId/accept
+    API->>DB: BEGIN TRANSACTION
+    DB->>DB: SELECT * FROM teams WHERE id=teamId FOR UPDATE
+    DB->>DB: SELECT * FROM team_ownership_transfers WHERE id=transferId FOR UPDATE
+    DB->>DB: SELECT * FROM team_memberships WHERE team_id=teamId AND user_id=Nominee.id AND status='active' FOR UPDATE
+    alt Valid pending unexpired transfer & active nominee
+        DB->>DB: UPDATE team_ownership_transfers SET status='accepted', responded_at=NOW(), responded_by=Nominee.id WHERE id=transferId
+        DB->>DB: UPDATE teams SET owner_user_id=Nominee.id WHERE id=teamId
+        alt Nominee team_role != 'team_leader'
+            DB->>DB: UPDATE team_memberships SET team_role='team_leader' WHERE id=nomineeMembership.id
+            DB->>DB: INSERT team_membership_events (team_membership_id=nomineeMembership.id, team_id=teamId, user_id=Nominee.id, event_type='role_changed', previous_role=oldRole, new_role='team_leader', actor_user_id=Nominee.id)
+        end
+        DB-->>API: COMMIT
+        API-->>Nominee: 200 OK (ownership transferred; leader continuity guaranteed)
+    else Invalid, expired, or inactive nominee
+        DB-->>API: ROLLBACK
+        API-->>Nominee: 409 Conflict
+    end

@@ -1,0 +1,394 @@
+erDiagram
+    users {
+        bigint id PK
+        varchar email UK
+        varchar username UK
+        varchar display_name
+        varchar password_hash
+        varchar account_role
+        varchar account_status
+        tinyint email_verified
+        datetime email_verified_at
+        varchar timezone
+        datetime created_at
+        datetime updated_at
+    }
+
+    user_auth_identities {
+        bigint id PK
+        bigint user_id FK
+        varchar provider
+        varchar provider_subject
+        varchar provider_email
+        datetime linked_at
+        datetime last_login_at
+    }
+
+    sessions {
+        bigint id PK
+        bigint user_id FK
+        char token_hash UK
+        varchar ip_address
+        varchar user_agent
+        datetime expires_at
+        datetime revoked_at
+        datetime created_at
+    }
+
+    auth_tokens {
+        bigint id PK
+        bigint user_id FK
+        varchar token_type
+        char token_hash UK
+        datetime expires_at
+        datetime consumed_at
+        datetime invalidated_at
+        datetime created_at
+    }
+
+    solo_workspaces {
+        bigint id PK
+        bigint owner_user_id FK
+        varchar name
+        varchar timezone
+        datetime created_at
+        datetime updated_at
+    }
+
+    teams {
+        bigint id PK
+        varchar name
+        varchar slug UK
+        bigint owner_user_id FK
+        varchar timezone
+        varchar status
+        bigint created_by FK
+        datetime created_at
+        datetime updated_at
+        datetime archived_at
+    }
+
+    team_ownership_transfers {
+        bigint id PK
+        bigint team_id FK
+        bigint from_owner_user_id FK
+        bigint to_owner_user_id FK
+        bigint initiated_by FK
+        varchar status
+        bigint active_pending_team_id UK
+        varchar transfer_reason
+        datetime expires_at
+        datetime responded_at
+        bigint responded_by FK
+        datetime created_at
+    }
+
+    team_memberships {
+        bigint id PK
+        bigint team_id FK
+        bigint user_id FK
+        varchar team_role
+        varchar status
+        varchar active_membership_key UK
+        bigint added_by FK
+        datetime joined_at
+        datetime removed_at
+        bigint removed_by FK
+        varchar removal_reason
+        datetime updated_at
+    }
+
+    team_membership_events {
+        bigint id PK
+        bigint team_membership_id FK
+        bigint team_id FK
+        bigint user_id FK
+        varchar event_type
+        varchar previous_role
+        varchar new_role
+        varchar previous_status
+        varchar new_status
+        bigint actor_user_id FK
+        varchar reason
+        datetime created_at
+    }
+
+    co_leader_delegations {
+        bigint id PK
+        bigint team_membership_id FK
+        varchar category
+        varchar status
+        varchar active_delegation_key UK
+        bigint granted_by FK
+        datetime granted_at
+        bigint revoked_by FK
+        datetime revoked_at
+        varchar revoke_reason
+    }
+
+    co_leader_delegation_events {
+        bigint id PK
+        bigint co_leader_delegation_id FK
+        bigint team_membership_id FK
+        bigint team_id FK
+        bigint user_id FK
+        varchar category
+        varchar event_type
+        bigint actor_user_id FK
+        varchar reason
+        datetime created_at
+    }
+
+    team_invitations {
+        bigint id PK
+        bigint team_id FK
+        varchar invitee_email
+        bigint invitee_user_id FK
+        bigint invited_by FK
+        varchar proposed_team_role
+        char token_hash UK
+        varchar status
+        varchar active_invite_key UK
+        datetime expires_at
+        datetime responded_at
+        datetime created_at
+    }
+
+    email_outbox {
+        bigint id PK
+        bigint recipient_user_id FK
+        bigint auth_token_id FK
+        bigint team_invitation_id FK
+        bigint team_ownership_transfer_id FK
+        varchar email_type
+        varchar recipient_email
+        text encrypted_payload
+        varchar status
+        int attempt_count
+        datetime next_attempt_at
+        datetime locked_at
+        varchar last_error
+        datetime sent_at
+        datetime scrubbed_at
+        datetime created_at
+    }
+
+    projects {
+        bigint id PK
+        bigint team_id FK
+        varchar name
+        text description
+        varchar timezone
+        varchar status
+        bigint created_by FK
+        datetime created_at
+        datetime updated_at
+        datetime archived_at
+    }
+
+    project_memberships {
+        bigint id PK
+        bigint project_id FK
+        bigint team_id FK
+        bigint team_membership_id FK
+        bigint user_id FK
+        varchar project_role
+        varchar status
+        varchar active_project_member_key UK
+        bigint active_project_leader_key UK
+        bigint added_by FK
+        datetime joined_at
+        datetime removed_at
+        bigint removed_by FK
+        varchar removal_reason
+    }
+
+    project_membership_events {
+        bigint id PK
+        bigint project_membership_id FK
+        bigint project_id FK
+        bigint team_id FK
+        bigint user_id FK
+        varchar event_type
+        varchar previous_role
+        varchar new_role
+        varchar previous_status
+        varchar new_status
+        bigint actor_user_id FK
+        varchar reason
+        datetime created_at
+    }
+
+    tasks {
+        bigint id PK
+        varchar scope_type
+        bigint solo_workspace_id FK
+        bigint team_id FK
+        bigint project_id FK
+        varchar title
+        text description
+        varchar priority
+        varchar workflow_status
+        tinyint progress_percent
+        date due_date
+        bigint created_by FK
+        bigint source_request_id FK
+        tinyint is_archived
+        datetime archived_at
+        bigint archived_by FK
+        datetime completed_at
+        bigint completed_by FK
+        datetime created_at
+        datetime updated_at
+    }
+
+    task_assignments {
+        bigint id PK
+        bigint task_id FK
+        varchar task_scope_type FK
+        bigint assignee_user_id FK
+        bigint assigned_by FK
+        tinyint is_current
+        bigint active_task_assignment_key UK
+        varchar assignment_reason
+        datetime assigned_at
+        datetime unassigned_at
+        bigint unassigned_by FK
+    }
+
+    task_dependencies {
+        bigint id PK
+        bigint task_id FK
+        bigint prerequisite_task_id FK
+        bigint created_by FK
+        datetime created_at
+    }
+
+    task_completion_events {
+        bigint id PK
+        bigint task_id FK
+        bigint completed_by FK
+        bigint assignee_user_id_at_completion FK
+        tinyint previous_progress
+        datetime completed_at
+    }
+
+    task_reopen_events {
+        bigint id PK
+        bigint task_id FK
+        bigint reopened_by FK
+        tinyint selected_progress
+        text reason
+        datetime reopened_at
+    }
+
+    task_requests {
+        bigint id PK
+        varchar request_type
+        varchar scope_type
+        bigint team_id FK
+        bigint project_id FK
+        bigint task_id FK
+        bigint resulting_task_id FK
+        bigint requester_id FK
+        varchar status
+        json payload_json
+        text requester_reason
+        datetime created_at
+        datetime resolved_at
+    }
+
+   approval_decisions {
+    bigint id PK
+    bigint task_request_id FK
+    bigint decided_by FK
+    varchar authority_source
+    varchar decision
+    text decision_notes
+    datetime decided_at
+}
+
+    task_audit_logs {
+        bigint id PK
+        bigint task_id FK
+        bigint task_request_id FK
+        bigint actor_user_id FK
+        varchar action_type
+        json before_json
+        json after_json
+        datetime created_at
+    }
+
+    notifications {
+        bigint id PK
+        bigint recipient_user_id FK
+        bigint actor_user_id FK
+        varchar notification_type
+        varchar entity_type
+        bigint entity_id
+        varchar title
+        text body
+        tinyint is_read
+        datetime read_at
+        datetime created_at
+    }
+
+    users ||--o{ user_auth_identities : "links external OIDC"
+    users ||--o{ sessions : "holds"
+    users ||--o{ auth_tokens : "receives"
+    users ||--|| solo_workspaces : "owns"
+    users ||--o{ teams : "owns / creates"
+    users ||--o{ team_ownership_transfers : "transfers or receives"
+    users ||--o{ team_memberships : "belongs to"
+    users ||--o{ team_invitations : "invites / invited"
+    users ||--o{ email_outbox : "addressed to"
+    users ||--o{ project_memberships : "assigned to"
+    users ||--o{ tasks : "creates / completes / archives"
+    users ||--o{ task_assignments : "assigned history"
+    users ||--o{ task_requests : "submits"
+    users ||--o{ approval_decisions : "decides"
+    users ||--o{ task_audit_logs : "acts in"
+    users ||--o{ notifications : "receives / triggers"
+
+    auth_tokens ||--o{ email_outbox : "dispatches"
+    team_invitations ||--o{ email_outbox : "dispatches"
+    team_ownership_transfers ||--o{ email_outbox : "dispatches"
+
+    teams ||--o{ team_ownership_transfers : "tracks ownership"
+    teams ||--o{ team_memberships : "contains"
+    teams ||--o{ team_membership_events : "records"
+    teams ||--o{ co_leader_delegation_events : "records"
+    teams ||--o{ team_invitations : "issues"
+    teams ||--o{ projects : "owns"
+    teams ||--o{ project_memberships : "scopes"
+    teams ||--o{ project_membership_events : "records"
+    teams ||--o{ tasks : "scopes team tasks"
+    teams ||--o{ task_requests : "scopes"
+
+    team_memberships ||--o{ team_membership_events : "logs history"
+    team_memberships ||--o{ co_leader_delegations : "grants episodes"
+    team_memberships ||--o{ co_leader_delegation_events : "logs delegation"
+    team_memberships ||--o{ project_memberships : "qualifies for"
+
+    co_leader_delegations ||--o{ co_leader_delegation_events : "logs lifecycle"
+
+    projects ||--o{ project_memberships : "contains"
+    projects ||--o{ project_membership_events : "records"
+    projects ||--o{ tasks : "scopes project tasks"
+    projects ||--o{ task_requests : "scopes"
+
+    project_memberships ||--o{ project_membership_events : "logs history"
+
+    solo_workspaces ||--o{ tasks : "scopes solo tasks"
+
+    tasks ||--o{ task_assignments : "collaborative assignment (team/project)"
+    tasks ||--o{ task_dependencies : "blocked by"
+    tasks ||--o{ task_dependencies : "blocks"
+    tasks ||--o{ task_completion_events : "records completions"
+    tasks ||--o{ task_reopen_events : "records reopenings"
+    tasks ||--o{ task_requests : "target existing task (task_id)"
+    tasks ||--o| task_requests : "created from approval (resulting_task_id)"
+    tasks ||--o{ task_audit_logs : "audits task"
+
+    task_requests ||--o| approval_decisions : "resolved by"
+    task_requests ||--o{ task_audit_logs : "audits request"

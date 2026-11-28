@@ -1,0 +1,42 @@
+sequenceDiagram
+    actor Actor as Authorized Actor
+    participant API as Express Task Controller
+    participant DB as MySQL Transaction
+
+    Actor->>API: PATCH /api/tasks/:id/progress (progress_percent)
+    API->>DB: BEGIN TRANSACTION
+    DB->>DB: SELECT * FROM tasks WHERE id=? FOR UPDATE
+    alt progress_percent == 100
+        DB->>DB: SELECT COUNT(*) FROM task_dependencies d JOIN tasks p ON p.id=d.prerequisite_task_id WHERE d.task_id=? AND p.is_archived=0 AND p.workflow_status <> 'completed'
+        alt Unarchived unfinished prerequisite exists
+            DB-->>API: ROLLBACK
+            API-->>Actor: 409 Conflict (blocked by active prerequisite)
+        else Unblocked
+            alt task.scope_type in ('team','project')
+                DB->>DB: SELECT assignee_user_id FROM task_assignments WHERE task_id=task.id AND is_current=1
+            else task.scope_type == 'solo'
+                Note right of DB: assignee_user_id_at_completion = NULL (Solo task owned by solo_workspaces.owner_user_id)
+            end
+            DB->>DB: UPDATE tasks SET progress_percent=100, workflow_status='completed', completed_at=NOW(), completed_by=Actor.id WHERE id=task.id
+            alt previous workflow_status != 'completed'
+                DB->>DB: INSERT task_completion_events (task_id=task.id, completed_by=Actor.id, assignee_user_id_at_completion, previous_progress=task.progress_percent)
+            end
+            DB->>DB: INSERT task_audit_logs (task_id=task.id, task_request_id=NULL, actor_user_id=Actor.id, action_type='completed')
+            DB-->>API: COMMIT
+        end
+    else progress_percent in 0..99
+        Note right of DB: 0 => 'pending', 1..99 => 'in_progress'
+        DB->>DB: UPDATE tasks SET progress_percent=?, workflow_status=derivedStatus WHERE id=task.id
+        DB->>DB: INSERT task_audit_logs (task_id=task.id, task_request_id=NULL, actor_user_id=Actor.id, action_type='progress_updated')
+        DB-->>API: COMMIT
+    end
+
+    Note over Actor,DB: Reopening a Completed Task (original due_date preserved)
+    Actor->>API: POST /api/tasks/:id/reopen (selected_progress=90, reason)
+    API->>DB: BEGIN TRANSACTION
+    DB->>DB: SELECT * FROM tasks WHERE id=? FOR UPDATE
+    DB->>DB: Verify status=='completed', selected_progress in 1..99, non-empty reason, authorized actor
+    DB->>DB: UPDATE tasks SET progress_percent=selected_progress, workflow_status='in_progress', completed_at=NULL, completed_by=NULL WHERE id=task.id
+    DB->>DB: INSERT task_reopen_events (task_id=task.id, reopened_by=Actor.id, selected_progress, reason)
+    DB->>DB: INSERT task_audit_logs (task_id=task.id, task_request_id=NULL, actor_user_id=Actor.id, action_type='reopened')
+    DB-->>API: COMMIT

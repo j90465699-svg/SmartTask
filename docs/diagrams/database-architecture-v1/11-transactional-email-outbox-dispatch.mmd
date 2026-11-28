@@ -1,0 +1,24 @@
+sequenceDiagram
+    participant Worker as Outbox Dispatcher Worker
+    participant DB as MySQL Database
+    participant Mailer as SMTP / Mail Provider
+
+    loop Lease recovery & batch claim
+        Worker->>DB: BEGIN TRANSACTION
+        DB->>DB: UPDATE email_outbox SET status='pending', locked_at=NULL WHERE status='processing' AND locked_at < DATE_SUB(NOW(), INTERVAL 5 MINUTE)
+        DB->>DB: SELECT * FROM email_outbox WHERE status='pending' AND next_attempt_at <= NOW() ORDER BY created_at ASC LIMIT 25 FOR UPDATE SKIP LOCKED
+        DB->>DB: UPDATE email_outbox SET status='processing', locked_at=NOW() WHERE id IN (batchIds)
+        DB-->>Worker: COMMIT
+
+        loop For each claimed row
+            Worker->>Worker: Decrypt encrypted_payload (AES-256-GCM)
+            Worker->>Mailer: Send email
+            alt Send succeeded
+                Worker->>DB: UPDATE email_outbox SET status='sent', sent_at=NOW(), encrypted_payload='[SCRUBBED]', scrubbed_at=NOW(), locked_at=NULL WHERE id=?
+            else Send failed and attempt_count + 1 < max_attempts
+                Worker->>DB: UPDATE email_outbox SET status='pending', attempt_count=attempt_count+1, next_attempt_at=DATE_ADD(NOW(), INTERVAL backoff SECOND), last_error=?, locked_at=NULL WHERE id=?
+            else Exhausted attempts
+                Worker->>DB: UPDATE email_outbox SET status='dead_letter', attempt_count=attempt_count+1, encrypted_payload='[SCRUBBED]', scrubbed_at=NOW(), last_error=?, locked_at=NULL WHERE id=?
+            end
+        end
+    end

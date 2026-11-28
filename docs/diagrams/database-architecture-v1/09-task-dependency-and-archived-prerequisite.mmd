@@ -1,0 +1,31 @@
+sequenceDiagram
+    actor Leader as Authorized Actor
+    participant API as Express Task Controller
+    participant DB as MySQL Transaction
+
+    Leader->>API: POST /api/tasks/:taskId/dependencies (prerequisite_task_id)
+    API->>DB: BEGIN TRANSACTION
+    DB->>DB: SELECT * FROM tasks WHERE id IN (LEAST(taskId, prereqId), GREATEST(taskId, prereqId)) ORDER BY id ASC FOR UPDATE
+    DB->>DB: Verify same scope boundary, taskId != prereqId, and graph check finds no cycle prereqId -> taskId
+    alt Valid non-cyclic dependency
+        DB->>DB: INSERT task_dependencies (task_id=taskId, prerequisite_task_id=prereqId, created_by=Leader.id)
+        DB->>DB: INSERT task_audit_logs (task_id=taskId, task_request_id=NULL, actor_user_id=Leader.id, action_type='dependency_added')
+        DB-->>API: COMMIT
+    else Cycle or cross-scope mismatch
+        DB-->>API: ROLLBACK
+        API-->>Leader: 409 Conflict
+    end
+
+    Note over Leader,DB: Archiving or Restoring a Prerequisite Task
+    Leader->>API: POST /api/tasks/:prereqId/archive (or /restore)
+    API->>DB: BEGIN TRANSACTION
+    DB->>DB: SELECT * FROM tasks WHERE id=prereqId FOR UPDATE
+    alt Archive
+        DB->>DB: UPDATE tasks SET is_archived=1, archived_at=NOW(), archived_by=Leader.id WHERE id=prereqId
+        Note right of DB: task_dependencies preserved; dependent tasks unblocked without auto-completion
+    else Restore
+        DB->>DB: UPDATE tasks SET is_archived=0, archived_at=NULL, archived_by=NULL WHERE id=prereqId
+        Note right of DB: Unfinished restored prerequisite re-activates Blocked condition on dependents
+    end
+    DB->>DB: INSERT task_audit_logs (task_id=prereqId, task_request_id=NULL, actor_user_id=Leader.id, action_type='archived'|'restored')
+    DB-->>API: COMMIT
